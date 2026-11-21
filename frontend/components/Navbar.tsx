@@ -5,8 +5,10 @@ import Link from 'next/link';
 
 export default function Navbar() {
   const [user, setUser] = useState<{ username: string; roles: string[] } | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     const checkAuth = () => {
       const storedUser = localStorage.getItem('anime_auth_user');
       if (storedUser) {
@@ -37,72 +39,65 @@ export default function Navbar() {
   };
 
   return (
-    <header className="glass-nav" style={{ position: 'sticky', top: 0, zIndex: 100, width: '100%' }}>
-      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+    <header className="glass-nav sticky top-0 z-50 w-full" suppressHydrationWarning>
+      <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between" suppressHydrationWarning>
         
         {/* Brand */}
-        <Link href="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{
-            width: '38px', height: '38px', borderRadius: '10px',
-            background: 'linear-gradient(135deg, #6366f1 0%, #ec4899 100%)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '1.2rem', fontWeight: 'bold', color: '#fff',
-            boxShadow: '0 0 15px rgba(99, 102, 241, 0.4)'
-          }}>
+        <Link href="/" className="no-underline flex items-center gap-3">
+          <div className="w-[38px] h-[38px] rounded-[10px] bg-gradient-to-br from-indigo-500 to-pink-500 flex items-center justify-center text-lg font-bold text-white shadow-[0_0_15px_rgba(99,102,241,0.4)]">
             ⚡
           </div>
           <div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
-              ANIME<span style={{ color: '#6366f1' }}>.AI</span>
+            <div className="text-[1.15rem] font-extrabold tracking-[-0.02em] text-white">
+              ANIME<span className="text-indigo-500">.AI</span>
             </div>
-            <div style={{ fontSize: '0.7rem', color: '#94a3b8', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+            <div className="text-[0.7rem] text-slate-400 tracking-[0.05em] uppercase">
               Polyglot Microservices
             </div>
           </div>
         </Link>
 
         {/* Navigation Links */}
-        <nav style={{ display: 'flex', alignItems: 'center', gap: '28px' }}>
-          <Link href="/#recommendations" style={{ color: '#cbd5e1', textDecoration: 'none', fontSize: '0.9rem', fontWeight: 500, transition: 'color 0.2s' }}>
+        <nav className="hidden md:flex items-center gap-7">
+          <Link href="/#recommendations" className="text-slate-300 hover:text-white no-underline text-sm font-medium transition-colors">
             Hybrid Recommender
           </Link>
-          <Link href="/#dossiers" style={{ color: '#cbd5e1', textDecoration: 'none', fontSize: '0.9rem', fontWeight: 500, transition: 'color 0.2s' }}>
+          <Link href="/#dossiers" className="text-slate-300 hover:text-white no-underline text-sm font-medium transition-colors">
             Agent Research
           </Link>
-          <Link href="/#community" style={{ color: '#cbd5e1', textDecoration: 'none', fontSize: '0.9rem', fontWeight: 500, transition: 'color 0.2s' }}>
+          <Link href="/#community" className="text-slate-300 hover:text-white no-underline text-sm font-medium transition-colors">
             Live Stream
           </Link>
-          <Link href="/#microservices" style={{ color: '#cbd5e1', textDecoration: 'none', fontSize: '0.9rem', fontWeight: 500, transition: 'color 0.2s' }}>
+          <Link href="/#microservices" className="text-slate-300 hover:text-white no-underline text-sm font-medium transition-colors">
             Architecture
           </Link>
         </nav>
 
         {/* Auth State & Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {user ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#fff' }}>
+        <div className="flex items-center gap-3" suppressHydrationWarning>
+          {mounted && user ? (
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col items-end">
+                <span className="text-sm font-semibold text-white">
                   {user.username}
                 </span>
-                <span style={{ fontSize: '0.7rem', color: '#6366f1', textTransform: 'uppercase', fontWeight: 700 }}>
+                <span className="text-[0.7rem] text-indigo-400 uppercase font-bold">
                   {user.roles?.[0] || 'viewer'}
                 </span>
               </div>
               <button
                 onClick={handleSignOut}
-                className="btn-secondary"
-                style={{ padding: '6px 14px', fontSize: '0.85rem' }}
+                className="btn-secondary px-3.5 py-1.5 text-xs font-medium"
               >
                 Sign Out
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Link href="/signin" className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
+            <div className="flex items-center gap-2.5">
+              <Link href="/signin" className="btn-secondary px-4 py-2 text-xs font-semibold">
                 Sign In
               </Link>
-              <Link href="/signup" className="btn-primary" style={{ padding: '8px 18px', fontSize: '0.85rem' }}>
+              <Link href="/signup" className="btn-primary px-4 py-2 text-xs font-semibold">
                 Sign Up
               </Link>
             </div>

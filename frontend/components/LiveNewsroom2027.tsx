@@ -101,16 +101,15 @@ export default function LiveNewsroom2027({ onSelectAnime }: LiveNewsroom2027Prop
   const [isPostingComment, setIsPostingComment] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const userId = useMemo(() => {
-    if (typeof window !== "undefined") {
-      let uid = localStorage.getItem("mal_user_uuid");
-      if (!uid) {
-        uid = "usr_" + Math.random().toString(36).substring(2, 10);
-        localStorage.setItem("mal_user_uuid", uid);
-      }
-      return uid;
+  const [userId, setUserId] = useState<string>("guest_user");
+
+  useEffect(() => {
+    let uid = localStorage.getItem("mal_user_uuid");
+    if (!uid) {
+      uid = "usr_" + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem("mal_user_uuid", uid);
     }
-    return "guest_user";
+    setUserId(uid);
   }, []);
 
   const showToast = (msg: string) => {
@@ -766,7 +765,7 @@ export default function LiveNewsroom2027({ onSelectAnime }: LiveNewsroom2027Prop
                             )}
                           </div>
 
-                          <span className="text-[10px] font-mono text-neutral-500">
+                          <span className="text-[10px] font-mono text-neutral-500" suppressHydrationWarning>
                             {comment.created_at ? new Date(comment.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Just Now"}
                           </span>
                         </div>

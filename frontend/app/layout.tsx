@@ -15,29 +15,23 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body>
+    <html lang="en" suppressHydrationWarning>
+      <body suppressHydrationWarning className="bg-[#080b11] text-slate-100 antialiased">
         <BreakingNewsTicker />
         <Navbar />
         <main>{children}</main>
-        <footer style={{
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-          padding: '40px 24px',
-          marginTop: '80px',
-          background: 'rgba(8, 11, 17, 0.95)',
-          textAlign: 'center',
-          color: '#64748b',
-          fontSize: '0.85rem'
-        }}>
-          <div style={{ maxWidth: '1280px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <footer className="border-t border-white/10 px-6 py-10 mt-20 bg-neutral-950/95 text-center text-slate-400 text-xs" suppressHydrationWarning>
+          <div className="max-w-7xl mx-auto flex flex-col gap-3 items-center">
+            <div className="flex gap-2 items-center flex-wrap justify-center">
               <span className="badge badge-nextjs">Next.js Latest (v16 Turbopack)</span>
               <span className="badge badge-go">Go 1.27</span>
               <span className="badge badge-express">Express (Node 22)</span>
               <span className="badge badge-rust">Rust 1.99</span>
               <span className="badge badge-python">Python 3.12</span>
             </div>
-            <p>© 2026 Hybrid Anime Intelligence Platform. Polyglot Microservices with PostgreSQL, MongoDB, Kafka & Tri-Cloud Architecture.</p>
+            <p className="text-slate-500 text-xs">
+              © 2026 Hybrid Anime Intelligence Platform. Polyglot Microservices with PostgreSQL, MongoDB, Kafka & Tri-Cloud Architecture.
+            </p>
           </div>
         </footer>
       </body>
