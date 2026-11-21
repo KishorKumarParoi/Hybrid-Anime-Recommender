@@ -545,3 +545,191 @@ def get_user_character_matches(user_id: str, limit: int = 5) -> List[Dict[str, A
             "created_at": r["created_at"].isoformat() if r["created_at"] else ""
         })
     return results
+
+
+# ──────────────────────────────────────────────────────────────
+# ANIME INTERACTION: LIKE, DISLIKE, WATCHLIST & REVIEWS
+# ──────────────────────────────────────────────────────────────
+
+def vote_anime(anime_id: str, user_id: str, vote_type: int) -> Dict[str, Any]:
+    """
+    Vote (like = 1, dislike = -1) on an anime.
+    Updates public.anime_votes and adjusts likes/dislikes in public.animes with UUIDs.
+    """
+    pool_instance = get_connection_pool()
+    if not pool_instance:
+        return {"status": "error", "message": "Database offline"}
+
+    conn = pool_instance.getconn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT vote FROM public.anime_votes WHERE user_id = %s AND anime_id = %s::uuid;",
+                (user_id, anime_id)
+            )
+            row = cur.fetchone()
+
+            if row:
+                old_vote = row["vote"]
+                if old_vote == vote_type:
+                    cur.execute(
+                        "DELETE FROM public.anime_votes WHERE user_id = %s AND anime_id = %s::uuid;",
+                        (user_id, anime_id)
+                    )
+                    if vote_type == 1:
+                        cur.execute("UPDATE public.animes SET likes = GREATEST(0, likes - 1) WHERE id = %s::uuid;", (anime_id,))
+                    else:
+                        cur.execute("UPDATE public.animes SET dislikes = GREATEST(0, dislikes - 1) WHERE id = %s::uuid;", (anime_id,))
+                    new_user_vote = 0
+                else:
+                    cur.execute(
+                        "UPDATE public.anime_votes SET vote = %s WHERE user_id = %s AND anime_id = %s::uuid;",
+                        (vote_type, user_id, anime_id)
+                    )
+                    if vote_type == 1:
+                        cur.execute("UPDATE public.animes SET likes = likes + 1, dislikes = GREATEST(0, dislikes - 1) WHERE id = %s::uuid;", (anime_id,))
+                    else:
+                        cur.execute("UPDATE public.animes SET dislikes = dislikes + 1, likes = GREATEST(0, likes - 1) WHERE id = %s::uuid;", (anime_id,))
+                    new_user_vote = vote_type
+            else:
+                cur.execute(
+                    "INSERT INTO public.anime_votes (user_id, anime_id, vote) VALUES (%s, %s::uuid, %s);",
+                    (user_id, anime_id, vote_type)
+                )
+                if vote_type == 1:
+                    cur.execute("UPDATE public.animes SET likes = likes + 1 WHERE id = %s::uuid;", (anime_id,))
+                else:
+                    cur.execute("UPDATE public.animes SET dislikes = dislikes + 1 WHERE id = %s::uuid;", (anime_id,))
+                new_user_vote = vote_type
+
+            cur.execute("SELECT likes, dislikes, (likes - dislikes) as score FROM public.animes WHERE id = %s::uuid;", (anime_id,))
+            updated = cur.fetchone()
+            conn.commit()
+
+            return {
+                "status": "success",
+                "anime_id": anime_id,
+                "likes": updated["likes"] if updated else 0,
+                "dislikes": updated["dislikes"] if updated else 0,
+                "score": updated["score"] if updated else 0,
+                "user_vote": new_user_vote
+            }
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"Error voting on anime {anime_id}: {e}")
+        return {"status": "error", "message": str(e)}
+    finally:
+        pool_instance.putconn(conn)
+
+
+def toggle_watchlist(anime_id: str, user_id: str, status: str = "plan_to_watch", user_score: int = 0, notes: str = "") -> Dict[str, Any]:
+    """Add or update an anime in user's interactive watchlist."""
+    sql = """
+        INSERT INTO public.user_watchlists (anime_id, user_id, status, user_score, notes)
+        VALUES (%s::uuid, %s, %s, %s, %s)
+        ON CONFLICT (user_id, anime_id) DO UPDATE SET
+            status = EXCLUDED.status,
+            user_score = EXCLUDED.user_score,
+            notes = EXCLUDED.notes,
+            updated_at = NOW()
+        RETURNING id::text, anime_id::text, user_id, status, user_score, notes, updated_at;
+    """
+    row = execute_query(sql, (anime_id, user_id, status, user_score, notes), fetch_one=True)
+    if row:
+        return {
+            "status": "success",
+            "watchlist_id": row["id"],
+            "anime_id": row["anime_id"],
+            "user_id": row["user_id"],
+            "watch_status": row["status"],
+            "user_score": row["user_score"],
+            "notes": row["notes"]
+        }
+    return {"status": "error", "message": "Failed to update watchlist"}
+
+
+def get_user_watchlist(user_id: str) -> List[Dict[str, Any]]:
+    """Retrieve user watchlist with full anime metadata."""
+    sql = """
+        SELECT 
+            w.id::text as watchlist_id, w.status, w.user_score, w.episodes_watched, w.notes,
+            a.id::text as anime_id, a.mal_id, a.title, a.score, a.episodes, a.year, a.image_url,
+            a.likes, a.studio_name as studio,
+            (SELECT array_agg(g.name) FROM public.anime_genres ag JOIN public.genres g ON ag.genre_id = g.id WHERE ag.anime_id = a.id) as genres
+        FROM public.user_watchlists w
+        JOIN public.animes a ON w.anime_id = a.id
+        WHERE w.user_id = %s
+        ORDER BY w.updated_at DESC;
+    """
+    rows = execute_query(sql, (user_id,), fetch_all=True) or []
+    results = []
+    for r in rows:
+        results.append({
+            "watchlist_id": r["watchlist_id"],
+            "anime_id": r["anime_id"],
+            "mal_id": r["mal_id"],
+            "title": r["title"],
+            "score": float(r["score"]) if r["score"] else 0.0,
+            "episodes": r["episodes"],
+            "year": r["year"],
+            "genres": r["genres"] or [],
+            "studio": r["studio"],
+            "likes": r["likes"],
+            "status": r["status"],
+            "user_score": r["user_score"],
+            "episodes_watched": r["episodes_watched"],
+            "notes": r["notes"]
+        })
+    return results
+
+
+def add_anime_review(anime_id: str, user_id: str, user_name: str, rating: int, review_title: str, review_body: str) -> Dict[str, Any]:
+    """Post an in-depth anime community review with a UUID primary key."""
+    sql = """
+        INSERT INTO public.anime_reviews (anime_id, user_id, user_name, rating, review_title, review_body)
+        VALUES (%s::uuid, %s, %s, %s, %s, %s)
+        RETURNING id::text, anime_id::text, user_id, user_name, rating, review_title, review_body, upvotes, created_at;
+    """
+    row = execute_query(sql, (anime_id, user_id, user_name, rating, review_title, review_body), fetch_one=True)
+    if row:
+        return {
+            "status": "success",
+            "review": {
+                "id": row["id"],
+                "anime_id": row["anime_id"],
+                "user_id": row["user_id"],
+                "user_name": row["user_name"],
+                "rating": row["rating"],
+                "review_title": row["review_title"],
+                "review_body": row["review_body"],
+                "upvotes": row["upvotes"],
+                "created_at": row["created_at"].isoformat() if row["created_at"] else ""
+            }
+        }
+    return {"status": "error", "message": "Failed to create review"}
+
+
+def get_anime_reviews(anime_id: str) -> List[Dict[str, Any]]:
+    """Retrieve community reviews for an anime."""
+    sql = """
+        SELECT id::text, anime_id::text, user_id, user_name, rating, review_title, review_body, upvotes, created_at
+        FROM public.anime_reviews
+        WHERE anime_id = %s::uuid
+        ORDER BY upvotes DESC, created_at DESC;
+    """
+    rows = execute_query(sql, (anime_id,), fetch_all=True) or []
+    return [
+        {
+            "id": r["id"],
+            "anime_id": r["anime_id"],
+            "user_id": r["user_id"],
+            "user_name": r["user_name"],
+            "rating": r["rating"],
+            "review_title": r["review_title"],
+            "review_body": r["review_body"],
+            "upvotes": r["upvotes"],
+            "created_at": r["created_at"].isoformat() if r["created_at"] else ""
+        }
+        for r in rows
+    ]
+

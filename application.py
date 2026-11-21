@@ -49,7 +49,12 @@ try:
         add_news_comment,
         vote_comment,
         save_user_character_match,
-        get_user_character_matches
+        get_user_character_matches,
+        vote_anime,
+        toggle_watchlist,
+        get_user_watchlist,
+        add_anime_review,
+        get_anime_reviews
     )
     NEON_AVAILABLE = True
     logger.info("[✓] Neon PostgreSQL client imported successfully")
@@ -1225,6 +1230,113 @@ def api_character_get_saved_matches():
         }), 200
     except Exception as e:
         logger.error(f"Error retrieving saved character matches: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/anime/<anime_id>/vote", methods=["POST"])
+def api_anime_vote(anime_id):
+    """
+    Interactive Anime Voting: Like (+1) or Dislike (-1).
+    Synchronizes in real time to Neon PostgreSQL using strict UUIDs.
+    """
+    try:
+        if not NEON_AVAILABLE:
+            return jsonify({"status": "error", "message": "Neon DB unavailable"}), 503
+        data = request.get_json() or {}
+        user_id = data.get("user_id", "anonymous_user")
+        vote_type = int(data.get("vote", 1))
+        if vote_type not in (1, -1):
+            return jsonify({"status": "error", "message": "Vote must be 1 (like) or -1 (dislike)"}), 400
+
+        res = vote_anime(anime_id=anime_id, user_id=user_id, vote_type=vote_type)
+        return jsonify(res), 200 if res.get("status") == "success" else 500
+    except Exception as e:
+        logger.error(f"Error voting on anime {anime_id}: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/anime/<anime_id>/watchlist", methods=["POST"])
+def api_anime_watchlist(anime_id):
+    """
+    Interactive Watchlist: Adds or updates watch status, personal rating (1-10), and notes.
+    """
+    try:
+        if not NEON_AVAILABLE:
+            return jsonify({"status": "error", "message": "Neon DB unavailable"}), 503
+        data = request.get_json() or {}
+        user_id = data.get("user_id", "anonymous_user")
+        status = data.get("status", "plan_to_watch")
+        user_score = int(data.get("score", 0))
+        notes = data.get("notes", "")
+
+        res = toggle_watchlist(anime_id=anime_id, user_id=user_id, status=status, user_score=user_score, notes=notes)
+        return jsonify(res), 200 if res.get("status") == "success" else 500
+    except Exception as e:
+        logger.error(f"Error updating watchlist for anime {anime_id}: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/user/watchlist", methods=["GET"])
+def api_user_watchlist():
+    """
+    Retrieve user's interactive watchlist with UUIDs from Neon PostgreSQL.
+    """
+    try:
+        if not NEON_AVAILABLE:
+            return jsonify({"status": "error", "message": "Neon DB unavailable"}), 503
+        user_id = request.args.get("user_id", "anonymous_user")
+        items = get_user_watchlist(user_id=user_id)
+        return jsonify({
+            "status": "success",
+            "user_id": user_id,
+            "count": len(items),
+            "watchlist": items
+        }), 200
+    except Exception as e:
+        logger.error(f"Error retrieving watchlist: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/anime/<anime_id>/reviews", methods=["GET", "POST"])
+def api_anime_reviews(anime_id):
+    """
+    Interactive Anime Reviews: Read or post community reviews with UUIDs.
+    """
+    try:
+        if not NEON_AVAILABLE:
+            return jsonify({"status": "error", "message": "Neon DB unavailable"}), 503
+
+        if request.method == "POST":
+            data = request.get_json() or {}
+            user_id = data.get("user_id", "anonymous_user")
+            user_name = data.get("user_name", "Anime Otaku")
+            rating = int(data.get("rating", 10))
+            review_title = data.get("review_title", "")
+            review_body = data.get("review_body", "")
+
+            if not review_body:
+                return jsonify({"status": "error", "message": "Review body cannot be empty"}), 400
+
+            res = add_anime_review(
+                anime_id=anime_id,
+                user_id=user_id,
+                user_name=user_name,
+                rating=rating,
+                review_title=review_title,
+                review_body=review_body
+            )
+            return jsonify(res), 201 if res.get("status") == "success" else 500
+
+        # GET method
+        reviews = get_anime_reviews(anime_id=anime_id)
+        return jsonify({
+            "status": "success",
+            "anime_id": anime_id,
+            "count": len(reviews),
+            "reviews": reviews
+        }), 200
+    except Exception as e:
+        logger.error(f"Error handling reviews for anime {anime_id}: {e}")
         return jsonify({"status": "error", "message": str(e)}), 500
 
 

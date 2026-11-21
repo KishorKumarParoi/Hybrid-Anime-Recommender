@@ -29,7 +29,8 @@ import {
   Radio,
   Award,
   Calendar,
-  Database
+  Database,
+  ThumbsDown
 } from "lucide-react";
 import VectorGalaxy3D from "@/components/VectorGalaxy3D";
 import ColdStartSwiper from "@/components/ColdStartSwiper";
@@ -49,7 +50,9 @@ import {
 } from "@/components/SoundFX";
 
 interface AnimeCard {
-  id: number;
+  id: number | string;
+  uuid?: string;
+  mal_id?: number;
   title: string;
   genres: string[];
   score: number;
@@ -58,7 +61,9 @@ interface AnimeCard {
   synopsis: string;
   vector: number[];
   likes: number;
+  dislikes?: number;
   isLiked?: boolean;
+  isDisliked?: boolean;
   isBookmarked?: boolean;
 }
 
@@ -147,7 +152,7 @@ export default function HomePage() {
     | "cold-start"
     | "langgraph-dossier"
     | "polyglot-mesh"
-  >("live-news");
+  >("catalog");
   const [soundOn, setSoundOn] = useState(true);
   const [selectedAnimeDetail, setSelectedAnimeDetail] = useState<any | null>(null);
 
@@ -357,39 +362,101 @@ export default function HomePage() {
     const updated = catalogData.map((a) => {
       if (a.id === anime.id) {
         const isLiked = !a.isLiked;
-        return { ...a, isLiked, likes: isLiked ? a.likes + 1 : a.likes - 1 };
+        return {
+          ...a,
+          isLiked,
+          isDisliked: false,
+          likes: isLiked ? a.likes + 1 : Math.max(0, a.likes - 1)
+        };
       }
       return a;
     });
     setCatalogData(updated);
 
     try {
-      await fetch("/api/interactions/reviews", {
+      const uid = (typeof window !== "undefined" && localStorage.getItem("mal_user_uuid")) || "usr_guest";
+      const targetId = anime.uuid || String(anime.id);
+      const res = await fetch(`http://localhost:5001/api/anime/${targetId}/vote`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          anime_id: anime.id,
-          user_id: currentUser ? currentUser.user.email : "guest-user",
-          action: "like",
-          rating: anime.score
-        })
+        body: JSON.stringify({ user_id: uid, vote: 1 })
       });
-      showToast(`Node.js Express event logged for ${anime.title}!`);
+      if (res.ok) {
+        showToast(`Liked ${anime.title} • Synced to Neon DB UUID!`);
+      } else {
+        showToast(`Liked ${anime.title}!`);
+      }
     } catch {
-      showToast(`Logged interaction locally in memory!`);
+      showToast(`Liked ${anime.title}!`);
     }
   };
 
-  const handleBookmark = (anime: AnimeCard) => {
+  const handleDislike = async (anime: AnimeCard) => {
     playClickSound();
     const updated = catalogData.map((a) => {
       if (a.id === anime.id) {
-        return { ...a, isBookmarked: !a.isBookmarked };
+        const isDisliked = !a.isDisliked;
+        return {
+          ...a,
+          isDisliked,
+          isLiked: false,
+          likes: a.isLiked ? Math.max(0, a.likes - 1) : a.likes,
+          dislikes: isDisliked ? (a.dislikes || 0) + 1 : Math.max(0, (a.dislikes || 0) - 1)
+        };
       }
       return a;
     });
     setCatalogData(updated);
-    showToast(`Saved ${anime.title} to your watchlist!`);
+
+    try {
+      const uid = (typeof window !== "undefined" && localStorage.getItem("mal_user_uuid")) || "usr_guest";
+      const targetId = anime.uuid || String(anime.id);
+      const res = await fetch(`http://localhost:5001/api/anime/${targetId}/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: uid, vote: -1 })
+      });
+      if (res.ok) {
+        showToast(`Disliked ${anime.title} • Synced to Neon DB UUID!`);
+      } else {
+        showToast(`Disliked ${anime.title}!`);
+      }
+    } catch {
+      showToast(`Disliked ${anime.title}!`);
+    }
+  };
+
+  const handleBookmark = async (anime: AnimeCard) => {
+    playClickSound();
+    const isNowBookmarked = !anime.isBookmarked;
+    const updated = catalogData.map((a) => {
+      if (a.id === anime.id) {
+        return { ...a, isBookmarked: isNowBookmarked };
+      }
+      return a;
+    });
+    setCatalogData(updated);
+
+    try {
+      const uid = (typeof window !== "undefined" && localStorage.getItem("mal_user_uuid")) || "usr_guest";
+      const targetId = anime.uuid || String(anime.id);
+      const res = await fetch(`http://localhost:5001/api/anime/${targetId}/watchlist`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: uid,
+          status: isNowBookmarked ? "watching" : "plan_to_watch",
+          score: Math.round(anime.score)
+        })
+      });
+      if (res.ok) {
+        showToast(`Watchlist updated for ${anime.title} • Synced to Neon DB UUID!`);
+      } else {
+        showToast(`Saved ${anime.title} to your watchlist!`);
+      }
+    } catch {
+      showToast(`Saved ${anime.title} to your watchlist!`);
+    }
   };
 
   // Compute SIMD cosine similarity and re-rank live
@@ -989,12 +1056,24 @@ export default function HomePage() {
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
-                    <h3
-                      onClick={() => handleOpenAnimeDetail(anime.title)}
-                      className="text-lg font-bold text-white group-hover:text-violet-300 transition-colors line-clamp-1 cursor-pointer"
-                    >
-                      {anime.title}
-                    </h3>
+                    <div className="space-y-0.5">
+                      <h3
+                        onClick={() => handleOpenAnimeDetail(anime.title)}
+                        className="text-lg font-bold text-white group-hover:text-violet-300 transition-colors line-clamp-1 cursor-pointer"
+                      >
+                        {anime.title}
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono text-slate-500 bg-slate-950/80 px-1.5 py-0.5 rounded border border-slate-800">
+                          UUID: {anime.uuid ? anime.uuid.substring(0, 8) : String(anime.id).substring(0, 8)}...
+                        </span>
+                        {anime.year && (
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {anime.year}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                     <div className="flex items-center space-x-1 rounded-lg bg-amber-500/10 border border-amber-500/20 px-2 py-1 text-xs font-bold text-amber-300 flex-shrink-0">
                       <span>★</span>
                       <span>{anime.score}</span>
@@ -1019,9 +1098,11 @@ export default function HomePage() {
 
                 <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between">
                   <div className="flex items-center space-x-2">
+                    {/* Like Button */}
                     <button
                       onClick={() => handleLike(anime)}
-                      className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                      title="Like anime (Neon DB synced)"
+                      className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all ${
                         anime.isLiked
                           ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
                           : "border-slate-800 bg-slate-800/50 text-slate-400 hover:text-white"
@@ -1031,9 +1112,24 @@ export default function HomePage() {
                       <span>{anime.likes}</span>
                     </button>
 
+                    {/* Dislike Button */}
+                    <button
+                      onClick={() => handleDislike(anime)}
+                      title="Dislike anime (Neon DB synced)"
+                      className={`inline-flex items-center space-x-1 px-2 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                        anime.isDisliked
+                          ? "border-blue-500/40 bg-blue-500/10 text-blue-400"
+                          : "border-slate-800 bg-slate-800/50 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <ThumbsDown className={`h-3.5 w-3.5 ${anime.isDisliked ? "fill-blue-400" : ""}`} />
+                    </button>
+
+                    {/* Save to Watchlist */}
                     <button
                       onClick={() => handleBookmark(anime)}
-                      className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                      title="Save to interactive Watchlist (Neon DB synced)"
+                      className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all ${
                         anime.isBookmarked
                           ? "border-violet-500/40 bg-violet-500/10 text-violet-400"
                           : "border-slate-800 bg-slate-800/50 text-slate-400 hover:text-white"
